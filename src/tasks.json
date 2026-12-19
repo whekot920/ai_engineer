@@ -1,0 +1,5 @@
+{"tasks":[
+  {"id":1,"customer":"客户A","product":"无线耳机","task":"生成产品推广文案"},
+  {"id":2,"customer":"客户B","product":"智能手表","task":"生成短视频脚本"},
+  {"id":3,"customer":"客户C","product":"蓝牙音箱","task":"生成产品介绍"}
+]}

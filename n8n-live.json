@@ -1,0 +1,136 @@
+{
+  "name": "营销方案 live",
+  "nodes": [
+    {
+      "id": "e5c6bf84-c234-451d-9c50-307aa0a8e0c4",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        100
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "marketing-plan",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "8e43e788-f88a-4d7d-a6fd-5fd8a2a80bb9"
+    },
+    {
+      "id": "a72cab14-81cc-4abd-ab81-e8f9f09b3072",
+      "name": "客户需求",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        100
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const b = $input.first().json.body;\nif (!b || typeof b !== 'object') throw Error('缺少请求体');\nfor (const k of ['task_id','customer_name','product','platform','audience','goal']) {\n  if (typeof b[k] !== 'string' || !b[k].trim()) throw Error('缺少字段 ' + k);\n}\nfor (const k of ['price','budget','days']) {\n  if (!Number.isFinite(b[k]) || b[k] <= 0) throw Error('需要正数 ' + k);\n}\nconst prompt = '根据客户数据写中文 Markdown 方案。包含需求、策略、内容、预算、排期和评估。' +\n  '预算分项相加必须等于总额。不得虚构功能、体验或承诺销量。资料缺失写待确认。';\nconst request = {\n  model: 'deepseek-ai/DeepSeek-V4-Flash',\n  stream: false,\n  messages: [{ role: 'system', content: prompt },\n             { role: 'user', content: JSON.stringify(b) }]\n};\nreturn [{json: {brief:b, request}}];\n"
+      }
+    },
+    {
+      "id": "a7372a03-8be4-4623-8208-6f2c12f73d3a",
+      "name": "生成方案",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        520,
+        100
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.siliconflow.cn/v1/chat/completions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.request }}",
+        "options": {
+          "timeout": 150000
+        }
+      }
+    },
+    {
+      "id": "038f44f9-a6d8-4fa2-8489-1258feeb3316",
+      "name": "整理交付结果",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        780,
+        100
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const r = $input.first().json;\nconst b = $('客户需求').first().json.brief;\nconst choice = r.choices?.[0];\nconst plan = choice?.message?.content;\nif (choice?.finish_reason !== 'stop' || typeof plan !== 'string' || !plan.trim()) {\n  throw Error('模型没有返回完整方案');\n}\nreturn [{json:{\n  ...b, model_call_id:r.id, model:r.model, marketing_plan:plan,\n  prompt_tokens:r.usage?.prompt_tokens ?? null,\n  completion_tokens:r.usage?.completion_tokens ?? null,\n  total_tokens:r.usage?.total_tokens ?? null,\n  status:'success', review_status:'pending', created_at:new Date().toISOString()\n}}];\n"
+      }
+    },
+    {
+      "id": "32611d00-8b07-492d-a3ab-f1d87b4c77ce",
+      "name": "返回营销方案",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1040,
+        100
+      ],
+      "parameters": {
+        "respondWith": "firstIncomingItem",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "客户需求",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "客户需求": {
+      "main": [
+        [
+          {
+            "node": "生成方案",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "生成方案": {
+      "main": [
+        [
+          {
+            "node": "整理交付结果",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "整理交付结果": {
+      "main": [
+        [
+          {
+            "node": "返回营销方案",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
